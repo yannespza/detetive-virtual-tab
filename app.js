@@ -115,7 +115,16 @@ async function commit(mutate, extra = {}) {
     }
     toast('Outra jogada aconteceu ao mesmo tempo. Tente de novo.');
     return false;
-  } catch (e) { toast('Erro: ' + e.message); return false; }
+  } catch (e) {
+    // internet caiu no meio da jogada: confere no servidor se ela entrou e atualiza a tela
+    const before = S.room.version;
+    const r = await api.getRoom(S.room.id).catch(() => null);
+    if (r) applyRoom(r);
+    const net = /abort|fetch|network|load failed|timeout/i.test(e.message || '');
+    toast(net ? (r && r.version > before ? 'Conexão instável — jogo atualizado. Confira se sua jogada entrou.' : 'Sem conexão agora. Tente de novo em instantes.') : 'Erro: ' + e.message);
+    fails = net ? fails + 1 : fails; netPill();
+    return false;
+  }
   finally { S.busy = false; render(); }
 }
 
@@ -397,16 +406,44 @@ async function openRoom(room) {
   localStorage.setItem('dvt-room', room.id);
   if (location.search) history.replaceState(null, '', location.pathname);
   S.room = room; S.seenReact = room.state.react?.id ?? null; S.seenMove = room.state.lastMove?.id ?? null; S.seenRoll = room.state.turn?.rollId ?? null;
-  S.unsub?.(); S.unsub = api.subscribe(room.id, (r) => applyRoom(r));
+  S.unsub?.(); S.unsub = api.subscribe(room.id, (r) => applyRoom(r), (st) => { S.rt = st; if (st === 'SUBSCRIBED') syncNow(); });
   if (room.status !== 'lobby') S.nb = await api.getNotebook(room.id).catch(() => null);
   app.innerHTML = ''; render();
 }
-document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible' && S.room) { const r = await api.getRoom(S.room.id).catch(() => null); if (r) applyRoom(r); }
-});
-setInterval(async () => { // segurança extra caso o tempo real caia
-  if (S.room && document.visibilityState === 'visible' && !S.busy) { const r = await api.getRoom(S.room.id).catch(() => null); if (r) applyRoom(r); }
-}, 8000);
+// ---------- conexão: sincroniza ao voltar, religa o tempo real e confere o servidor ----------
+let syncing = false, lastSync = 0, fails = 0;
+async function syncNow() {
+  if (!S.room || syncing) return;
+  syncing = true; lastSync = Date.now();
+  try { const r = await api.getRoom(S.room.id); fails = 0; if (r) applyRoom(r); }
+  catch (e) { fails++; }
+  finally { syncing = false; netPill(); }
+}
+function netPill() {
+  const bad = !!S.room && (!navigator.onLine || fails >= 2);
+  let el = document.getElementById('netpill');
+  if (!bad) { el?.remove(); return; }
+  if (!el) {
+    el = document.createElement('div'); el.id = 'netpill';
+    el.style.cssText = 'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 8px);transform:translateX(-50%);z-index:9999;background:#3a1d12;color:#ffd9c2;border:1px solid #c96a3a;border-radius:999px;padding:6px 14px;font:600 13px Inter,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.4);pointer-events:none';
+    el.textContent = '📡 Conexão instável — reconectando…';
+    document.body.appendChild(el);
+  }
+}
+function wake() {
+  if (!S.room) return;
+  if (S.unsub?.healthy && !S.unsub.healthy()) S.unsub.restart();
+  syncNow();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+addEventListener('online', () => { netPill(); wake(); });
+addEventListener('offline', netPill);
+addEventListener('pageshow', wake);
+setInterval(() => { // segurança extra: confere o servidor a cada 10s (ou 4s se o tempo real caiu)
+  if (!S.room || document.visibilityState !== 'visible' || S.busy) return;
+  const healthy = S.unsub?.healthy ? S.unsub.healthy() : true;
+  if (Date.now() - lastSync >= (healthy ? 10000 : 4000)) syncNow();
+}, 2000);
 
 function applyRoom(r) {
   if (!r || !S.room || r.id !== S.room.id) return;

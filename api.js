@@ -1,8 +1,18 @@
 // Conexão com o Supabase (servidor do jogo)
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 
+// Toda chamada ao servidor desiste depois de 15s (antes, com internet ruim, podia ficar
+// pendurada por minutos e travar os botões do jogo).
+const fetchT = (url, opts = {}) => {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), 15000);
+  if (opts.signal) opts.signal.addEventListener('abort', () => c.abort());
+  return fetch(url, { ...opts, signal: c.signal }).finally(() => clearTimeout(t));
+};
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: 'dvt-auth' },
+  global: { fetch: fetchT },
+  // detecta conexão morta em ~10-20s (o padrão era 30-60s)
+  realtime: { heartbeatIntervalMs: 10000, timeout: 8000 },
 });
 let uid = null;
 const err = (e) => { throw new Error(e.message || String(e)); };
@@ -38,11 +48,27 @@ export default {
     const { data, error } = await sb.from('rooms').select('*').eq('id', id).maybeSingle();
     if (error) err(error); return data;
   },
-  subscribe(id, cb) {
-    const ch = sb.channel('room-' + id)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `id=eq.${id}` }, (p) => cb(p.new))
-      .subscribe();
-    return () => sb.removeChannel(ch);
+  // Tempo real com religação automática: se o canal cair, abre outro em 2s.
+  subscribe(id, cb, onStatus) {
+    let ch = null, gen = 0, dead = false, retry = null;
+    const start = () => {
+      const my = ++gen;
+      ch = sb.channel('room-' + id + '-' + my)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `id=eq.${id}` }, (p) => cb(p.new))
+        .subscribe((status) => {
+          if (dead || my !== gen) return;
+          onStatus?.(status);
+          if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+            clearTimeout(retry); retry = setTimeout(restart, 2000);
+          }
+        });
+    };
+    const restart = () => { if (dead) return; const old = ch; gen++; if (old) sb.removeChannel(old); start(); };
+    start();
+    const stop = () => { dead = true; clearTimeout(retry); if (ch) sb.removeChannel(ch); };
+    stop.healthy = () => !!ch && ch.state === 'joined';
+    stop.restart = restart;
+    return stop;
   },
   // grava o novo estado; devolve null se outra pessoa gravou antes (conflito)
   async update(room, patch) {
