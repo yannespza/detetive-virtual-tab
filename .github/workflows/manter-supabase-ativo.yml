@@ -17,11 +17,18 @@ jobs:
           # Endereço e chave pública (os mesmos do config.js)
           URL='https://uidwngfthjgitvilesow.supabase.co'
           KEY='sb_publishable_8pb8O96R3rKCMe2tyCn5cw_8kkkXkK5'
-          status=$(curl -s -o /dev/null -w '%{http_code}' \
+          # O jogo exige login, então a consulta sem login é recusada pelo próprio
+          # banco (código 42501). Isso já prova que o banco acordou e respondeu.
+          resp=$(curl -s -w '\n%{http_code}' \
             "$URL/rest/v1/cases?select=id&limit=1" \
             -H "apikey: $KEY")
+          status=$(echo "$resp" | tail -n1)
+          body=$(echo "$resp" | sed '$d')
           echo "Resposta do Supabase: $status"
-          if [ "$status" != "200" ]; then
+          echo "$body"
+          if [ "$status" = "200" ] || echo "$body" | grep -q '42501'; then
+            echo "Banco respondeu. Projeto ativo."
+          else
             echo "O Supabase não respondeu como esperado (pode já estar pausado)."
             exit 1
           fi
