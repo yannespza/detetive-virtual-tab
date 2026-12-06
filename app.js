@@ -1135,7 +1135,7 @@ async function showNotebook() {
   const wrap = modal({ cls: 'wide notebook', title: '📒 Caderneta do Detetive', html: `
     ${riddles.length ? `<h4>🧩 Charadas</h4><div class="riddles">${riddles.map((g) => `<div class="riddle">
       <div class="rh">${esc(g.label)} <small>${g.found}/${g.total} partes</small></div>
-      ${g.parts.map((p) => `<div class="rp ${p.text ? '' : 'missing'}"><b>${p.roman})</b> ${p.text ? `${esc(p.text)} <i>${LOCS[p.loc].icon}</i>` : 'ainda não encontrada'}</div>`).join('')}
+      ${g.parts.map((p) => `<div class="rp ${p.text ? '' : 'missing'}"><b>${p.roman})</b> ${p.text ? `${esc(p.text).replace(/\n/g, '<br>')} <i>${LOCS[p.loc].icon}</i>` : 'ainda não encontrada'}</div>`).join('')}
     </div>`).join('')}</div>` : ''}
     ${victimsOf(c).length ? `<h4>⚰️ Vítima${victimsOf(c).length > 1 ? 's' : ''}</h4><ul class="victims">${victimsOf(c).map((p) => `<li><b>${esc(p.name)}</b> <span>${esc(p.role)}</span></li>`).join('')}</ul>` : ''}
     ${suspectsOf(c).length ? `<h4>🕵️ Suspeitos <small class="muted">toque para riscar ou destacar</small></h4><ul class="suspects">${suspectsOf(c).map((p, i) => `<li data-sus="${i}" class="sus-${(nb.answers?._sus || {})[p.name] || 'none'}"><i class="sus-ico"></i><b>${esc(p.name)}</b> <span>${esc(p.role)}</span></li>`).join('')}</ul>` : ''}
@@ -1182,7 +1182,7 @@ function groupRiddles(clues = {}) {
       if (!g) continue;
       const p = /^\s*([IVX]+)\)\s*(.*)$/.exec(line);
       if (p) g.parts[p[1]] = { text: p[2].trim(), loc };
-      else { const last = Object.keys(g.parts).pop(); if (last) g.parts[last].text += ' ' + line.trim(); }
+      else { const last = Object.keys(g.parts).pop(); if (last) g.parts[last].text += '\n' + line.trim(); }
     }
   }
   return Object.values(groups).map((g) => {
@@ -1323,7 +1323,7 @@ function showRules() {
     <p><b>Chave mestra 🔑:</b> abre uma entrada lacrada. O distintivo vai para a Scotland Yard e a chave volta ao Chaveiro. Para recuperar, vá até lá. Com 2 jogadores, as chaves começam no Chaveiro; com 3 ou mais, cada um começa com a sua.</p>
     <p><b>Estação de Carruagens 🐎:</b> ao entrar, escolha: ler a pista dela (e na próxima vez ir de carruagem a qualquer local, sem dados) ou ir de carruagem agora para outro local e ler a pista de lá.</p>
     <p><b>Ponte:</b> o rio só pode ser atravessado pelas pontes.</p>
-    <p><b>Charadas:</b> são jogos de palavras divididos em partes (I, II, III), cada uma num local diferente. Cada parte dá um pedaço de palavra (uma sílaba, algumas letras); juntando os pedaços na ordem, você forma uma palavra que aponta para a resposta. Exemplo: I) Primeira sílaba de casa (CA) + II) Crença (FÉ) = CAFÉ. A caderneta junta as partes sozinha, na seção 🧩 Charadas.</p>
+    <p><b>Charadas:</b> cada caso tem uma charada, às vezes dividida em partes (I, II, III) espalhadas por locais diferentes. Ela pode ser de vários tipos: um código (letras trocadas ou números no lugar de letras), um poema cujas iniciais formam uma palavra, letras embaralhadas, uma palavra escrita ao contrário, uma palavra escondida dentro de uma frase, sílabas para juntar ou um enigma. A resposta aponta para uma das perguntas do caso. A caderneta junta as partes sozinha, na seção 🧩 Charadas.</p>
     <p><b>Locais visitados ✔:</b> no tabuleiro, os locais cuja pista você já leu ganham um ✔. Só você vê os seus.</p>
     <p><b>Caderneta 📒:</b> traz a vítima, as pistas, as charadas e a lista de suspeitos. Toque num suspeito para riscá-lo; toque de novo para marcá-lo como principal suspeito ⭐; mais um toque volta ao normal. Nas perguntas "Quem...?", você escolhe o nome numa lista: os riscados somem dela e, se houver algum ⭐, só os ⭐ aparecem. Só você vê.</p>
     <p><b>Solução:</b> quando achar que sabe tudo, volte à Casa de Sherlock Holmes e toque em "Apresentar solução". Antes de conferir, dá para revisar e corrigir as respostas. Só você vê a solução oficial.</p>
