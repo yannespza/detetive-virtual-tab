@@ -778,7 +778,7 @@ function notifyTurn() {
 }
 
 function showClue(loc, txt) {
-  const l = LOCS[loc], none = /^\(Sem pista/.test(txt);
+  const l = LOCS[loc], none = /^\(?Sem pista/i.test(txt);
   modal({ cls: 'clue', title: `${l.icon} ${esc(l.name)}`,
     html: `<div class="parchment ${none ? 'none' : ''}">${esc(txt).replace(/\n/g, '<br>')}</div>
       <p class="muted small">🔒 Só você está vendo esta pista. Ela já foi anotada na sua caderneta.</p>`,
@@ -1141,7 +1141,7 @@ async function showNotebook() {
     ${suspectsOf(c).length ? `<h4>🕵️ Suspeitos <small class="muted">toque para riscar ou destacar</small></h4><ul class="suspects">${suspectsOf(c).map((p, i) => `<li data-sus="${i}" class="sus-${(nb.answers?._sus || {})[p.name] || 'none'}"><i class="sus-ico"></i><b>${esc(p.name)}</b> <span>${esc(p.role)}</span></li>`).join('')}</ul>` : ''}
     <h4>Pistas</h4>
     <div class="clues">${CLUE_LOCS.map((l) => `<div class="crow ${nb.clues[l] ? '' : 'empty'}"><div class="cl">${LOCS[l].icon} ${esc(LOCS[l].name)}</div>
-      <div class="ct">${nb.clues[l] ? esc(nb.clues[l]).replace(/\n/g, '<br>') : '—'}</div></div>`).join('')}</div>
+      <div class="ct">${nb.clues[l] ? clueBrief(nb.clues[l]) : '—'}</div></div>`).join('')}</div>
     <h4>Soluções</h4>
     ${c.questions.map((q) => answerField(c, q, nb)).join('')}
     <h4>Anotações gerais</h4>
@@ -1168,6 +1168,15 @@ async function showNotebook() {
     wrap.querySelectorAll('[data-a]').forEach((i) => (nb.answers[i.dataset.a] = i.value));
     $('#saved', wrap).textContent = 'Salvando...'; clearTimeout(saveTimer); saveTimer = setTimeout(flushNotebook, 500);
   }));
+}
+// na lista de pistas, a parte de charada vira só um aviso (o texto inteiro fica na seção 🧩 Charadas)
+function clueBrief(txt) {
+  return String(txt).split(/\n\s*\n/).map((block) => {
+    const lines = block.split('\n'), h = /^(.+?)\s*\((\d+)\s*partes?\)\s*:?\s*$/.exec(lines[0].trim());
+    if (!h) return esc(block).replace(/\n/g, '<br>');
+    const romans = lines.map((ln) => /^\s*([IVX]+)\)/.exec(ln)?.[1]).filter(Boolean);
+    return `<i>🧩 ${esc(h[1].trim())}${romans.length ? `, parte ${romans.join(', ')}` : ''}: está na seção Charadas, acima.</i>`;
+  }).join('<br><br>');
 }
 // junta as partes das charadas ("Pista do X (N partes): I) ...") encontradas em locais diferentes
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'];
