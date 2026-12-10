@@ -17,6 +17,8 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 let uid = null;
 const err = (e) => { throw new Error(e.message || String(e)); };
 
+const CASE_COUNT = 60;
+
 export default {
   async init() {
     let { data: { session } } = await sb.auth.getSession();
@@ -29,7 +31,8 @@ export default {
     return uid;
   },
   async listCases() {
-    const { data, error } = await sb.from('cases').select('*').order('id');
+    // a coleção atual tem 60 casos; casos antigos com número maior ficam no servidor, mas não aparecem
+    const { data, error } = await sb.from('cases').select('*').lte('id', CASE_COUNT).order('id');
     if (error) err(error); return data;
   },
   async createRoom(name, color, caseId) {
